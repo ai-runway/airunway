@@ -1,16 +1,20 @@
 package llmd
 
 import (
+	"cmp"
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
 	airunwayv1alpha1 "github.com/ai-runway/airunway/controller/api/v1alpha1"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
 func newTestMD(name, namespace string) *airunwayv1alpha1.ModelDeployment {
@@ -1112,4 +1116,177 @@ func assertHTTPProbe(t *testing.T, container map[string]any, name string, initia
 	if httpGet["port"] != DefaultVLLMPort {
 		t.Errorf("expected %s port %d, got %v", name, DefaultVLLMPort, httpGet["port"])
 	}
+}
+
+func TestTransformGPUDeploymentsRolloutStrategy(t *testing.T) {
+	const prefill, decode = "m-prefill", "m-decode"
+	withOverrides := func(raw string) *airunwayv1alpha1.ModelDeployment {
+		md := newTestMD("m", "default")
+		md.Spec.Provider = &airunwayv1alpha1.ProviderSpec{Overrides: &runtime.RawExtension{Raw: []byte(raw)}}
+		return md
+	}
+	cpuOnly := newTestMD("m", "default")
+	cpuOnly.Spec.Resources = nil
+	zeroGPU := newTestMD("m", "default")
+	zeroGPU.Spec.Resources = &airunwayv1alpha1.ResourceSpec{GPU: &airunwayv1alpha1.GPUSpec{Count: 0}}
+
+	gpuDefault := rolloutWant{strategy: rollingUpdateStrategy(intstr.FromInt32(0), intstr.FromInt32(1)), surge: 0, unavailable: 1}
+	// No strategy rendered: the apps/v1 default (25%/25%) surges one pod at 1 replica.
+	k8sDefault := rolloutWant{surge: 1, unavailable: 0}
+	maxSurge1 := intstr.FromInt32(1)
+
+	tests := []struct {
+		name string
+		md   *airunwayv1alpha1.ModelDeployment
+		want map[string]rolloutWant // keyed by Deployment name
+	}{
+		{"aggregated GPU", newTestMD("m", "default"), map[string]rolloutWant{"m": gpuDefault}},
+		{"disaggregated GPU prefill and decode", rolloutDisaggMD(1, 4), map[string]rolloutWant{prefill: gpuDefault, decode: gpuDefault}},
+		{"disaggregated GPU prefill only", rolloutDisaggMD(2, 0), map[string]rolloutWant{prefill: gpuDefault, decode: k8sDefault}},
+		{"disaggregated GPU decode only", rolloutDisaggMD(0, 2), map[string]rolloutWant{prefill: k8sDefault, decode: gpuDefault}},
+		{"no resources", cpuOnly, map[string]rolloutWant{"m": k8sDefault}},
+		{"zero GPUs", zeroGPU, map[string]rolloutWant{"m": k8sDefault}},
+		{
+			"partial override falls back to Kubernetes defaults for omitted fields",
+			withOverrides(`{"spec": {"strategy": {"rollingUpdate": {"maxSurge": 1}}}}`),
+			map[string]rolloutWant{"m": {
+				strategy: &appsv1.DeploymentStrategy{RollingUpdate: &appsv1.RollingUpdateDeployment{MaxSurge: &maxSurge1}},
+				surge:    1, unavailable: 0,
+			}},
+		},
+		{
+			"Recreate override is not mixed with rollingUpdate",
+			withOverrides(`{"spec": {"strategy": {"type": "Recreate"}}}`),
+			map[string]rolloutWant{"m": {strategy: &appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}}},
+		},
+		{
+			"unrelated override keeps the GPU default",
+			withOverrides(`{"spec": {"minReadySeconds": 5}}`),
+			map[string]rolloutWant{"m": gpuDefault},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resources, err := NewTransformer().Transform(context.Background(), tt.md)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			assertDeploymentRollouts(t, resources, tt.want)
+		})
+	}
+}
+
+// rolloutWant is the expected spec.strategy of one Deployment (nil means none
+// rendered) and its effective maxSurge/maxUnavailable pod counts. Effective
+// counts are not checked for Recreate, which has no surge or unavailability.
+type rolloutWant struct {
+	strategy           *appsv1.DeploymentStrategy
+	surge, unavailable int
+}
+
+func rollingUpdateStrategy(surge, unavailable intstr.IntOrString) *appsv1.DeploymentStrategy {
+	return &appsv1.DeploymentStrategy{
+		Type:          appsv1.RollingUpdateDeploymentStrategyType,
+		RollingUpdate: &appsv1.RollingUpdateDeployment{MaxSurge: &surge, MaxUnavailable: &unavailable},
+	}
+}
+
+func rolloutDisaggMD(prefillGPU, decodeGPU int32) *airunwayv1alpha1.ModelDeployment {
+	md := newTestMD("m", "default")
+	md.Spec.Resources = nil
+	md.Spec.Serving = &airunwayv1alpha1.ServingSpec{Mode: airunwayv1alpha1.ServingModeDisaggregated}
+	md.Spec.Scaling = &airunwayv1alpha1.ScalingSpec{
+		Prefill: &airunwayv1alpha1.ComponentScalingSpec{Replicas: 1, GPU: &airunwayv1alpha1.GPUSpec{Count: prefillGPU}},
+		Decode:  &airunwayv1alpha1.ComponentScalingSpec{Replicas: 1, GPU: &airunwayv1alpha1.GPUSpec{Count: decodeGPU}},
+	}
+	return md
+}
+
+func assertDeploymentRollouts(t *testing.T, resources []*unstructured.Unstructured, want map[string]rolloutWant) {
+	t.Helper()
+	seen := 0
+	for _, r := range resources {
+		if r.GetKind() != "Deployment" {
+			continue
+		}
+		seen++
+		w, ok := want[r.GetName()]
+		if !ok {
+			t.Errorf("unexpected Deployment %q", r.GetName())
+			continue
+		}
+		assertDeploymentRollout(t, r, w)
+	}
+	if seen != len(want) {
+		t.Errorf("got %d Deployments, want %d (%v)", seen, len(want), want)
+	}
+}
+
+func assertDeploymentRollout(t *testing.T, d *unstructured.Unstructured, want rolloutWant) {
+	t.Helper()
+	name := d.GetName()
+	got := deploymentStrategy(t, d)
+	if !reflect.DeepEqual(got, want.strategy) {
+		t.Errorf("%s: spec.strategy = %s, want %s", name, strategyString(got), strategyString(want.strategy))
+	}
+	if got != nil && got.Type == appsv1.RecreateDeploymentStrategyType {
+		return
+	}
+	replicas, found, err := unstructured.NestedInt64(d.Object, "spec", "replicas")
+	if err != nil || !found {
+		t.Fatalf("%s: reading spec.replicas: found=%v err=%v", name, found, err)
+	}
+	if replicas != 1 {
+		t.Fatalf("%s: fencepost expectations assume 1 replica, got %d", name, replicas)
+	}
+	surge, unavailable := effectiveFenceposts(t, got, int(replicas))
+	if surge != want.surge || unavailable != want.unavailable {
+		t.Errorf("%s: effective maxSurge/maxUnavailable at %d replica = %d/%d, want %d/%d",
+			name, replicas, surge, unavailable, want.surge, want.unavailable)
+	}
+}
+
+// deploymentStrategy decodes spec.strategy into the typed API struct so that
+// int64 (rendered default) and float64 (JSON override) numbers compare equal.
+func deploymentStrategy(t *testing.T, d *unstructured.Unstructured) *appsv1.DeploymentStrategy {
+	t.Helper()
+	raw, found, err := unstructured.NestedMap(d.Object, "spec", "strategy")
+	if err != nil {
+		t.Fatalf("%s: reading spec.strategy: %v", d.GetName(), err)
+	}
+	if !found {
+		return nil
+	}
+	var s appsv1.DeploymentStrategy
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &s); err != nil {
+		t.Fatalf("%s: converting spec.strategy: %v", d.GetName(), err)
+	}
+	return &s
+}
+
+// effectiveFenceposts mirrors apps/v1 defaulting plus deploymentutil.ResolveFenceposts.
+func effectiveFenceposts(t *testing.T, s *appsv1.DeploymentStrategy, replicas int) (surge, unavailable int) {
+	t.Helper()
+	k8sDefault := intstr.FromString("25%")
+	maxSurge, maxUnavailable := &k8sDefault, &k8sDefault
+	if s != nil && s.RollingUpdate != nil {
+		maxSurge = cmp.Or(s.RollingUpdate.MaxSurge, maxSurge)
+		maxUnavailable = cmp.Or(s.RollingUpdate.MaxUnavailable, maxUnavailable)
+	}
+	surge, err := intstr.GetScaledValueFromIntOrPercent(maxSurge, replicas, true)
+	if err != nil {
+		t.Fatalf("resolving maxSurge %v: %v", maxSurge, err)
+	}
+	unavailable, err = intstr.GetScaledValueFromIntOrPercent(maxUnavailable, replicas, false)
+	if err != nil {
+		t.Fatalf("resolving maxUnavailable %v: %v", maxUnavailable, err)
+	}
+	return surge, unavailable
+}
+
+func strategyString(s *appsv1.DeploymentStrategy) string {
+	if s == nil {
+		return "<none>"
+	}
+	return s.String()
 }
