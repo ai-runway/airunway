@@ -1473,6 +1473,7 @@ func TestTransformAggregatedRolloutStrategy(t *testing.T) {
 		{name: "zero downtime override is used as given", resources: oneGPU, overrides: `{"spec": {"strategy": {"type": "RollingUpdate", "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0}}}}`, wantType: rollingUpdate, wantSurge: float64(1), wantUnavail: float64(0)},
 		{name: "partial override does not merge with the default", resources: oneGPU, overrides: `{"spec": {"strategy": {"rollingUpdate": {"maxUnavailable": 0}}}}`, wantSurge: nil, wantUnavail: float64(0)},
 		{name: "unrelated override keeps the GPU default", resources: oneGPU, overrides: `{"spec": {"minReadySeconds": 10}}`, wantType: rollingUpdate, wantSurge: int64(0), wantUnavail: int64(1)},
+		{name: "wrong case strategy key keeps the GPU default", resources: oneGPU, overrides: `{"spec": {"Strategy": {"type": "Recreate"}}}`, wantType: rollingUpdate, wantSurge: int64(0), wantUnavail: int64(1)},
 		{name: "Recreate override has no rollingUpdate", resources: oneGPU, overrides: `{"spec": {"strategy": {"type": "Recreate"}}}`, wantType: "Recreate", wantNoRolling: true},
 	}
 	for _, tt := range tests {
@@ -1481,6 +1482,7 @@ func TestTransformAggregatedRolloutStrategy(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+			assertReplicas(t, resources[0], int64(1))
 			strategy, found := deploymentStrategy(t, resources[0])
 			switch {
 			case tt.wantNoStrategy:
@@ -1514,15 +1516,47 @@ func TestTransformDisaggregatedRolloutStrategy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(resources) != 4 {
-		t.Fatalf("expected 4 resources, got %d", len(resources))
+	deployments := map[string]*unstructured.Unstructured{}
+	for _, r := range resources {
+		if r.GetKind() == "Deployment" {
+			deployments[r.GetName()] = r
+		}
 	}
-	for _, d := range resources[:2] {
+	for _, name := range []string{"test-model-prefill", "test-model-decode"} {
+		d, ok := deployments[name]
+		if !ok {
+			t.Fatalf("expected Deployment %s, got %v", name, deployments)
+		}
 		strategy, found := deploymentStrategy(t, d)
 		if !found {
-			t.Fatalf("%s: expected spec.strategy to be set", d.GetName())
+			t.Fatalf("%s: expected spec.strategy to be set", name)
 		}
 		assertRolloutStrategy(t, strategy, "RollingUpdate", int64(0), int64(1))
+	}
+}
+
+func TestOverridesStrategy(t *testing.T) {
+	tests := []struct {
+		name      string
+		overrides string
+		want      bool
+	}{
+		{name: "no overrides", want: false},
+		{name: "strategy object", overrides: `{"spec": {"strategy": {"type": "Recreate"}}}`, want: true},
+		{name: "empty strategy object", overrides: `{"spec": {"strategy": {}}}`, want: true},
+		{name: "null strategy", overrides: `{"spec": {"strategy": null}}`, want: false},
+		{name: "null strategy with whitespace", overrides: `{"spec": {"strategy":  null }}`, want: false},
+		{name: "wrong case strategy key", overrides: `{"spec": {"Strategy": {"type": "Recreate"}}}`, want: false},
+		{name: "wrong case spec key", overrides: `{"Spec": {"strategy": {"type": "Recreate"}}}`, want: false},
+		{name: "unrelated spec field", overrides: `{"spec": {"minReadySeconds": 10}}`, want: false},
+		{name: "invalid JSON", overrides: `{"spec":`, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := overridesStrategy(rolloutTestMD(nil, tt.overrides)); got != tt.want {
+				t.Errorf("overridesStrategy(%s) = %v, want %v", tt.overrides, got, tt.want)
+			}
+		})
 	}
 }
 
@@ -1547,9 +1581,21 @@ func deploymentStrategy(t *testing.T, obj *unstructured.Unstructured) (map[strin
 	return strategy, found
 }
 
+// assertReplicas pins the single replica case, where a surge pod needs a spare GPU.
+func assertReplicas(t *testing.T, obj *unstructured.Unstructured, want int64) {
+	t.Helper()
+	if replicas, _, _ := unstructured.NestedFieldNoCopy(obj.Object, "spec", "replicas"); replicas != want {
+		t.Errorf("spec.replicas = %v (%T), want %d", replicas, replicas, want)
+	}
+}
+
 func assertRolloutStrategy(t *testing.T, strategy map[string]any, wantType string, wantSurge, wantUnavail any) {
 	t.Helper()
-	if wantType != "" && strategy["type"] != wantType {
+	if wantType == "" {
+		if tpe, ok := strategy["type"]; ok {
+			t.Errorf("expected no strategy type, got %v", tpe)
+		}
+	} else if strategy["type"] != wantType {
 		t.Errorf("strategy type = %v, want %v", strategy["type"], wantType)
 	}
 	ru, ok := strategy["rollingUpdate"].(map[string]any)

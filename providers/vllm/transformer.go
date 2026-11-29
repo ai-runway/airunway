@@ -17,6 +17,7 @@ limitations under the License.
 package vllm
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -620,15 +621,18 @@ func overridesStrategy(md *airunwayv1alpha1.ModelDeployment) bool {
 	if md.Spec.Provider == nil || md.Spec.Provider.Overrides == nil {
 		return false
 	}
-	var overrides struct {
-		Spec struct {
-			Strategy json.RawMessage `json:"strategy"`
-		} `json:"spec"`
-	}
+	// Maps rather than a struct: struct decoding matches keys case-insensitively,
+	// while deepMerge is case-sensitive, so "Strategy" must not count.
+	var overrides map[string]json.RawMessage
 	if err := json.Unmarshal(md.Spec.Provider.Overrides.Raw, &overrides); err != nil {
 		return false // applyOverrides reports the error
 	}
-	return overrides.Spec.Strategy != nil
+	var spec map[string]json.RawMessage
+	if err := json.Unmarshal(overrides["spec"], &spec); err != nil {
+		return false
+	}
+	strategy := bytes.TrimSpace(spec["strategy"])
+	return len(strategy) > 0 && !bytes.Equal(strategy, []byte("null"))
 }
 
 func buildSharedMemoryVolumeMount() map[string]interface{} {
