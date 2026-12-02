@@ -22,7 +22,7 @@ import { createGatewayApi, type GatewayApi } from './gateway';
 import { createAutoscalerApi, type AutoscalerApi } from './autoscaler';
 import { createHuggingFaceApi, type HuggingFaceApi } from './huggingface';
 import { createAikitApi, type AikitApi } from './aikit';
-import { createAIConfiguratorApi, type AIConfiguratorApi } from './aiconfigurator';
+import { createAISimApi, type AISimApi } from './aisim';
 import { createMetricsApi, type MetricsApi } from './metrics';
 import { createVllmRecipesApi, type VllmRecipesApi } from './vllmRecipes';
 
@@ -65,7 +65,7 @@ export type {
   AikitInfrastructureStatus,
   AikitSetupResponse,
 } from './aikit';
-export type { AIConfiguratorApi, NormalizeGpuResponse } from './aiconfigurator';
+export type { AISimApi, NormalizeGpuResponse } from './aisim';
 export type { MetricsApi } from './metrics';
 export type { VllmRecipesApi } from './vllmRecipes';
 
@@ -84,7 +84,7 @@ export interface ApiClient {
   autoscaler: AutoscalerApi;
   huggingFace: HuggingFaceApi;
   aikit: AikitApi;
-  aiConfigurator: AIConfiguratorApi;
+  aisim: AISimApi;
   metrics: MetricsApi;
   vllmRecipes: VllmRecipesApi;
 }
@@ -129,7 +129,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     autoscaler: createAutoscalerApi(request),
     huggingFace: createHuggingFaceApi(request),
     aikit: createAikitApi(request),
-    aiConfigurator: createAIConfiguratorApi(request),
+    aisim: createAISimApi(request),
     metrics: createMetricsApi(request),
     vllmRecipes: createVllmRecipesApi(request),
   };

@@ -1,17 +1,17 @@
 /**
- * NVIDIA AI Configurator types for optimal inference configuration.
+ * NVIDIA AISim types for optimal inference configuration.
  * The recommendation comes from AISim, the successor of AI Configurator.
  */
 
 /**
- * Optimization target for AI Configurator
+ * Optimization target for AISim
  */
 export type OptimizationTarget = 'throughput' | 'latency';
 
 /**
- * Input parameters for AI Configurator analysis
+ * Input parameters for AISim analysis
  */
-export interface AIConfiguratorInput {
+export interface AISimInput {
   modelId: string;           // HuggingFace model ID
   gpuType: string;           // e.g., "A100-80GB", "H100"
   gpuCount: number;          // Number of GPUs available
@@ -20,9 +20,9 @@ export interface AIConfiguratorInput {
 }
 
 /**
- * Recommended configuration from AI Configurator
+ * Recommended configuration from AISim
  */
-export interface AIConfiguratorConfig {
+export interface AISimConfig {
   tensorParallelDegree: number;
   pipelineParallelDegree?: number;
   maxBatchSize: number;          // Tokens per engine batch (max-num-batched-tokens)
@@ -38,9 +38,9 @@ export interface AIConfiguratorConfig {
 }
 
 /**
- * Estimated performance metrics from AI Configurator
+ * Estimated performance metrics from AISim
  */
-export interface AIConfiguratorPerformance {
+export interface AISimPerformance {
   throughputTokensPerSec: number;
   latencyP50Ms: number;
   latencyP99Ms: number;
@@ -50,31 +50,31 @@ export interface AIConfiguratorPerformance {
 /**
  * Supported backend/engine type
  */
-export type AIConfiguratorBackend = 'vllm' | 'sglang' | 'trtllm';
+export type AISimBackend = 'vllm' | 'sglang' | 'trtllm';
 
 /**
- * Full result from AI Configurator analysis
+ * Full result from AISim analysis
  */
-export interface AIConfiguratorResult {
+export interface AISimResult {
   success: boolean;
-  config: AIConfiguratorConfig;
-  estimatedPerformance?: AIConfiguratorPerformance;
+  config: AISimConfig;
+  estimatedPerformance?: AISimPerformance;
   mode: 'aggregated' | 'disaggregated';
   replicas: number;
   warnings?: string[];
   error?: string;
   // Backend information
-  backend?: AIConfiguratorBackend;
-  supportedBackends?: AIConfiguratorBackend[];
+  backend?: AISimBackend;
+  supportedBackends?: AISimBackend[];
 }
 
 /**
- * Status of AI Configurator availability
+ * Status of AISim availability
  */
-export interface AIConfiguratorStatus {
+export interface AISimStatus {
   available: boolean;
   version?: string;
   error?: string;
-  /** True when AI Runway is running inside a Kubernetes cluster (AI Configurator not applicable) */
+  /** True when AI Runway is running inside a Kubernetes cluster (AISim not applicable) */
   runningInCluster?: boolean;
 }

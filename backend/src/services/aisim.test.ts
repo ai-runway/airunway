@@ -3,20 +3,20 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { load } from 'js-yaml';
-import { aiConfiguratorService } from './aiconfigurator';
+import { aisimService } from './aisim';
 import {
   aisimAggregatedRecommendation,
   aisimDisaggregatedRecommendation,
   aisimNoCandidateRecommendation,
 } from '../test/fixtures';
 
-process.env.AIRUNWAY_DISABLE_AICONFIGURATOR = 'true';
-aiConfiguratorService.invalidateStatusCache();
+process.env.AIRUNWAY_DISABLE_AISIM = 'true';
+aisimService.invalidateStatusCache();
 
-describe('AIConfiguratorService', () => {
+describe('AISimService', () => {
   describe('checkStatus', () => {
     test('returns unavailable when the aisim CLI is not found', async () => {
-      const status = await aiConfiguratorService.checkStatus();
+      const status = await aisimService.checkStatus();
       // The line at the top of this file turns the CLI off for these tests
       expect(status).toHaveProperty('available');
       if (!status.available) {
@@ -27,7 +27,7 @@ describe('AIConfiguratorService', () => {
 
   describe('analyze', () => {
     test('returns default config when aisim is not available', async () => {
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'meta-llama/Llama-3.1-8B-Instruct',
         gpuType: 'A100-80GB',
         gpuCount: 2,
@@ -47,7 +47,7 @@ describe('AIConfiguratorService', () => {
     });
 
     test('default config uses reasonable values based on GPU count', async () => {
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'meta-llama/Llama-3.1-70B-Instruct',
         gpuType: 'H100-80GB',
         gpuCount: 4,
@@ -63,7 +63,7 @@ describe('AIConfiguratorService', () => {
 
     test('accepts optimizeFor parameter and returns valid mode', async () => {
       // Test that the optimizeFor parameter is accepted without errors
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'Qwen/Qwen3-0.6B',
         gpuType: 'H100-80GB',
         gpuCount: 2,
@@ -80,26 +80,26 @@ describe('AIConfiguratorService', () => {
 
   describe('normalizeGpuType', () => {
     test('normalizes common NVIDIA GPU product labels', () => {
-      expect(aiConfiguratorService.normalizeGpuType('nvidia-a100-80gb')).toBe('A100-80GB');
-      expect(aiConfiguratorService.normalizeGpuType('nvidia-a100-40gb')).toBe('A100-40GB');
-      expect(aiConfiguratorService.normalizeGpuType('nvidia-h100-80gb')).toBe('H100-80GB');
-      expect(aiConfiguratorService.normalizeGpuType('nvidia-l40s')).toBe('L40S');
-      expect(aiConfiguratorService.normalizeGpuType('nvidia-t4')).toBe('T4');
+      expect(aisimService.normalizeGpuType('nvidia-a100-80gb')).toBe('A100-80GB');
+      expect(aisimService.normalizeGpuType('nvidia-a100-40gb')).toBe('A100-40GB');
+      expect(aisimService.normalizeGpuType('nvidia-h100-80gb')).toBe('H100-80GB');
+      expect(aisimService.normalizeGpuType('nvidia-l40s')).toBe('L40S');
+      expect(aisimService.normalizeGpuType('nvidia-t4')).toBe('T4');
     });
 
     test('normalizes SXM and PCIe variants', () => {
-      expect(aiConfiguratorService.normalizeGpuType('nvidia-a100-sxm4-80gb')).toBe('A100-80GB');
-      expect(aiConfiguratorService.normalizeGpuType('nvidia-a100-pcie-40gb')).toBe('A100-40GB');
-      expect(aiConfiguratorService.normalizeGpuType('nvidia-h100-sxm5-80gb')).toBe('H100-80GB');
+      expect(aisimService.normalizeGpuType('nvidia-a100-sxm4-80gb')).toBe('A100-80GB');
+      expect(aisimService.normalizeGpuType('nvidia-a100-pcie-40gb')).toBe('A100-40GB');
+      expect(aisimService.normalizeGpuType('nvidia-h100-sxm5-80gb')).toBe('H100-80GB');
     });
 
     test('handles Tesla prefixed GPUs', () => {
-      expect(aiConfiguratorService.normalizeGpuType('tesla-t4')).toBe('T4');
-      expect(aiConfiguratorService.normalizeGpuType('tesla-v100')).toBe('V100');
+      expect(aisimService.normalizeGpuType('tesla-t4')).toBe('T4');
+      expect(aisimService.normalizeGpuType('tesla-v100')).toBe('V100');
     });
 
     test('returns cleaned string for unknown GPU types', () => {
-      const result = aiConfiguratorService.normalizeGpuType('nvidia-custom-gpu');
+      const result = aisimService.normalizeGpuType('nvidia-custom-gpu');
       expect(result).toBeTruthy();
       expect(typeof result).toBe('string');
     });
@@ -134,9 +134,9 @@ describe('AIConfiguratorService', () => {
   });
 
   describe('buildRecommendationConfig', () => {
-    const build = (input: Parameters<typeof aiConfiguratorService.buildRecommendationConfig>[0]) =>
+    const build = (input: Parameters<typeof aisimService.buildRecommendationConfig>[0]) =>
       // The input of `aisim recommend` is plain data; the test reads it loosely
-      aiConfiguratorService.buildRecommendationConfig(input) as { config: any; system: string }; // eslint-disable-line @typescript-eslint/no-explicit-any
+      aisimService.buildRecommendationConfig(input) as { config: any; system: string }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
     test('asks for one search over both modes and every backend within the available GPUs', () => {
       const { config, system } = build({ modelId: 'Qwen/Qwen3-32B-FP8', gpuType: 'H200', gpuCount: 8 });
@@ -198,7 +198,7 @@ describe('AIConfiguratorService', () => {
     const input = { modelId: 'Qwen/Qwen3-32B-FP8', gpuType: 'H200', gpuCount: 8 };
 
     test('reads an aggregated recommendation from the best candidate', () => {
-      const result = aiConfiguratorService.parseRecommendation(aisimAggregatedRecommendation, input);
+      const result = aisimService.parseRecommendation(aisimAggregatedRecommendation, input);
 
       expect(result).toEqual({
         success: true,
@@ -225,7 +225,7 @@ describe('AIConfiguratorService', () => {
     });
 
     test('reads a disaggregated recommendation with its prefill and decode workers', () => {
-      const result = aiConfiguratorService.parseRecommendation(aisimDisaggregatedRecommendation, input);
+      const result = aisimService.parseRecommendation(aisimDisaggregatedRecommendation, input);
 
       expect(result.success).toBe(true);
       expect(result.mode).toBe('disaggregated');
@@ -253,14 +253,14 @@ describe('AIConfiguratorService', () => {
         candidates: [...(aisimAggregatedRecommendation.candidates ?? [])].reverse(),
       };
 
-      const result = aiConfiguratorService.parseRecommendation(reordered, input);
+      const result = aisimService.parseRecommendation(reordered, input);
 
       expect(result.backend).toBe('trtllm');
       expect(result.replicas).toBe(2);
     });
 
     test('explains a search in which every candidate missed the latency limit', () => {
-      const result = aiConfiguratorService.parseRecommendation(aisimNoCandidateRecommendation, input);
+      const result = aisimService.parseRecommendation(aisimNoCandidateRecommendation, input);
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('Latency constraints cannot be met');
@@ -276,7 +276,7 @@ describe('AIConfiguratorService', () => {
           : candidate,
       );
 
-      const result = aiConfiguratorService.parseRecommendation({ ...aisimAggregatedRecommendation, candidates }, input);
+      const result = aisimService.parseRecommendation({ ...aisimAggregatedRecommendation, candidates }, input);
 
       // SGLang has no candidate in this cut, which says nothing against it
       expect(result.supportedBackends).toEqual(['sglang', 'trtllm']);
@@ -289,7 +289,7 @@ describe('AIConfiguratorService', () => {
         candidates: [{ ...best, metrics: { output_throughput_tok_s: 3953.0578634430044, median_ttft_ms: 221.99554999999782 } }, ...rest],
       };
 
-      const result = aiConfiguratorService.parseRecommendation(precise, input);
+      const result = aisimService.parseRecommendation(precise, input);
 
       // A metric AISim did not report reads as 0
       expect(result.estimatedPerformance).toEqual({
@@ -301,7 +301,7 @@ describe('AIConfiguratorService', () => {
     });
 
     test('reports an empty result as a failure', () => {
-      const result = aiConfiguratorService.parseRecommendation({ candidates: [], views: { top_n: [] } }, input);
+      const result = aisimService.parseRecommendation({ candidates: [], views: { top_n: [] } }, input);
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('AISim did not evaluate any configuration');
@@ -345,8 +345,8 @@ exit "\${FAKE_AISIM_EXIT:-0}"
       fs.writeFileSync(path.join(dir, 'aisim'), FAKE_AISIM, { mode: 0o755 });
       process.env.FAKE_AISIM_DIR = dir;
       process.env.PATH = `${dir}${path.delimiter}${originalPath}`;
-      delete process.env.AIRUNWAY_DISABLE_AICONFIGURATOR;
-      aiConfiguratorService.invalidateStatusCache();
+      delete process.env.AIRUNWAY_DISABLE_AISIM;
+      aisimService.invalidateStatusCache();
     });
 
     afterEach(() => {
@@ -357,14 +357,27 @@ exit "\${FAKE_AISIM_EXIT:-0}"
 
     afterAll(() => {
       process.env.PATH = originalPath;
-      process.env.AIRUNWAY_DISABLE_AICONFIGURATOR = 'true';
+      process.env.AIRUNWAY_DISABLE_AISIM = 'true';
       delete process.env.FAKE_AISIM_DIR;
-      aiConfiguratorService.invalidateStatusCache();
+      aisimService.invalidateStatusCache();
       fs.rmSync(dir, { recursive: true, force: true });
     });
 
+    test('the old AIRUNWAY_DISABLE_AICONFIGURATOR switch still turns the CLI off', async () => {
+      process.env.AIRUNWAY_DISABLE_AICONFIGURATOR = 'true';
+      try {
+        const status = await aisimService.checkStatus(true);
+
+        expect(status.available).toBe(false);
+        expect(status.error).toContain('CLI not found');
+      } finally {
+        delete process.env.AIRUNWAY_DISABLE_AICONFIGURATOR;
+        aisimService.invalidateStatusCache();
+      }
+    });
+
     test('reports the installed version', async () => {
-      const status = await aiConfiguratorService.checkStatus(true);
+      const status = await aisimService.checkStatus(true);
 
       expect(status).toEqual({ available: true, version: '0.14.0' });
     });
@@ -372,7 +385,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
     test('runs aisim recommend with a config file and returns its best candidate', async () => {
       answerWith(aisimAggregatedRecommendation);
 
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'Qwen/Qwen3-0.6B',
         gpuType: 'A100-80GB',
         gpuCount: 2,
@@ -393,7 +406,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
     test('removes its working directory afterwards', async () => {
       answerWith(aisimAggregatedRecommendation);
 
-      await aiConfiguratorService.analyze({ modelId: 'Qwen/Qwen3-0.6B', gpuType: 'A100-80GB', gpuCount: 2 });
+      await aisimService.analyze({ modelId: 'Qwen/Qwen3-0.6B', gpuType: 'A100-80GB', gpuCount: 2 });
 
       const outputDir = fs.readFileSync(path.join(dir, 'seen-output-dir'), 'utf8').trim();
       expect(outputDir).toContain('airunway-aisim-');
@@ -403,7 +416,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
     test('reads the result of a search that found nothing, which AISim ends with exit code 1', async () => {
       answerWith(aisimNoCandidateRecommendation, 1, 'no feasible candidate found');
 
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'Qwen/Qwen3-32B-FP8',
         gpuType: 'H200',
         gpuCount: 8,
@@ -422,7 +435,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
         "aisim recommend failed: HuggingFaceDownloadError: Failed to download meta-llama/Llama-3.1-8B-Instruct's config.json from HuggingFace: HuggingFace returned HTTP error 403: Forbidden.",
       );
 
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'meta-llama/Llama-3.1-8B-Instruct',
         gpuType: 'H100-80GB',
         gpuCount: 2,
@@ -440,7 +453,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
         "aisim recommend failed: HuggingFaceDownloadError: Failed to download org-name/model_name.v1's config.json from HuggingFace: HuggingFace returned HTTP error 404: Not Found. If using a gated model, authenticate first.",
       );
 
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'org-name/model_name.v1',
         gpuType: 'H100-80GB',
         gpuCount: 2,
@@ -452,7 +465,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
     test('passes on the reason when AISim rejects the input', async () => {
       answerWith(null, 2, "aisim: error: recommendation.yaml: unknown hardware_sku 'gb200_sxm': no system config found");
 
-      const result = await aiConfiguratorService.analyze({ modelId: 'Qwen/Qwen3-0.6B', gpuType: 'GB200', gpuCount: 2 });
+      const result = await aisimService.analyze({ modelId: 'Qwen/Qwen3-0.6B', gpuType: 'GB200', gpuCount: 2 });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe("unknown hardware_sku 'gb200_sxm': no system config found");
@@ -461,7 +474,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
 
   describe('input validation', () => {
     test('rejects invalid model ID with special characters', async () => {
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'malicious; rm -rf /',
         gpuType: 'H100-80GB',
         gpuCount: 2,
@@ -472,7 +485,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
     });
 
     test('rejects model ID with shell injection attempt', async () => {
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: '$(echo pwned)',
         gpuType: 'A100-80GB',
         gpuCount: 2,
@@ -485,7 +498,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
     test('accepts valid HuggingFace model ID format', async () => {
       // This should pass validation and try to run the CLI
       // (may still fail due to CLI issues, but not validation)
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'Qwen/Qwen3-0.6B',
         gpuType: 'H100-80GB',
         gpuCount: 2,
@@ -498,7 +511,7 @@ exit "\${FAKE_AISIM_EXIT:-0}"
     }, 60000); // 60 second timeout for CLI execution
 
     test('accepts model ID with underscores and dots', async () => {
-      const result = await aiConfiguratorService.analyze({
+      const result = await aisimService.analyze({
         modelId: 'org-name/model_name.v1',
         gpuType: 'H100-80GB',
         gpuCount: 2,

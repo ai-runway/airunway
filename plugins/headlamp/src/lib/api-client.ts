@@ -146,8 +146,8 @@ export const api = {
   get aikit() {
     return getApiClient().aikit;
   },
-  get aiConfigurator() {
-    return getApiClient().aiConfigurator;
+  get aisim() {
+    return getApiClient().aisim;
   },
   get metrics() {
     return getApiClient().metrics;

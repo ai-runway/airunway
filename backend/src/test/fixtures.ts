@@ -6,9 +6,9 @@
 import type {
   AutoscalerDetectionResult,
   AutoscalerStatusInfo,
-  AIConfiguratorStatus,
-  AIConfiguratorResult,
-  AIConfiguratorConfig,
+  AISimStatus,
+  AISimResult,
+  AISimConfig,
   DeploymentStatus,
   PodStatus,
   HfUserInfo,
@@ -19,7 +19,7 @@ import type {
   DetailedClusterCapacity,
   PodFailureReason,
 } from '@airunway/shared';
-import type { AisimRecommendation } from '../services/aiconfigurator';
+import type { AISimRecommendation } from '../services/aisim';
 import type { HelmResult } from '../services/helm';
 
 // ============================================================================
@@ -60,29 +60,29 @@ export const autoscalerStatus: AutoscalerStatusInfo = {
 };
 
 // ============================================================================
-// AI Configurator Fixtures
+// AISim Fixtures
 // ============================================================================
 
-export const aiConfiguratorStatusAvailable: AIConfiguratorStatus = {
+export const aisimStatusAvailable: AISimStatus = {
   available: true,
   version: '0.14.0',
 };
 
-export const aiConfiguratorStatusUnavailable: AIConfiguratorStatus = {
+export const aisimStatusUnavailable: AISimStatus = {
   available: false,
-  error: 'AI Configurator CLI not found',
+  error: 'AISim CLI not found',
 };
 
-export const aiConfiguratorDefaultConfig: AIConfiguratorConfig = {
+export const aisimDefaultConfig: AISimConfig = {
   tensorParallelDegree: 2,
   maxBatchSize: 256,
   gpuMemoryUtilization: 0.9,
   maxModelLen: 4096,
 };
 
-export const aiConfiguratorSuccessResult: AIConfiguratorResult = {
+export const aisimSuccessResult: AISimResult = {
   success: true,
-  config: aiConfiguratorDefaultConfig,
+  config: aisimDefaultConfig,
   mode: 'aggregated',
   replicas: 1,
   backend: 'vllm',
@@ -93,7 +93,7 @@ export const aiConfiguratorSuccessResult: AIConfiguratorResult = {
 // builds. Each keeps a few of the 24 candidates and only the fields the service reads.
 
 /** Qwen/Qwen3-0.6B on two A100: the best candidate is aggregated */
-export const aisimAggregatedRecommendation: AisimRecommendation = {
+export const aisimAggregatedRecommendation: AISimRecommendation = {
   schema_version: '1.1',
   candidates: [
     {
@@ -137,7 +137,7 @@ export const aisimAggregatedRecommendation: AisimRecommendation = {
 };
 
 /** Qwen/Qwen3-32B-FP8 on eight H200, for the lowest latency: the best candidate is disaggregated */
-export const aisimDisaggregatedRecommendation: AisimRecommendation = {
+export const aisimDisaggregatedRecommendation: AISimRecommendation = {
   schema_version: '1.1',
   candidates: [
     {
@@ -200,7 +200,7 @@ export const aisimDisaggregatedRecommendation: AisimRecommendation = {
 };
 
 /** Qwen/Qwen3-32B-FP8 on eight H200 with a 1 ms latency limit: no candidate qualifies */
-export const aisimNoCandidateRecommendation: AisimRecommendation = {
+export const aisimNoCandidateRecommendation: AISimRecommendation = {
   schema_version: '1.1',
   candidates: [
     {

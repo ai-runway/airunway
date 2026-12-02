@@ -1479,11 +1479,13 @@ Set up build infrastructure (deploy registry and BuildKit if needed).
 }
 ```
 
-## AI Configurator
+## AISim
 
 Endpoints that ask NVIDIA [AISim](https://github.com/ai-dynamo/aisim), the successor of AI Configurator, for an inference configuration.
 
-### GET /aiconfigurator/status
+These endpoints were under `/aiconfigurator` before. The old paths still work, so an existing client keeps running, but new code should call `/aisim`.
+
+### GET /aisim/status
 
 Check if the `aisim` CLI is available on the system.
 
@@ -1501,7 +1503,7 @@ Check if the `aisim` CLI is available on the system.
 ```json
 {
   "available": false,
-  "error": "AI Configurator CLI not found"
+  "error": "AISim CLI not found"
 }
 ```
 
@@ -1511,7 +1513,7 @@ Check if the `aisim` CLI is available on the system.
 {
   "available": false,
   "runningInCluster": true,
-  "error": "AI Configurator is only available when running AI Runway locally"
+  "error": "AISim is only available when running AI Runway locally"
 }
 ```
 
@@ -1519,9 +1521,9 @@ Check if the `aisim` CLI is available on the system.
 
 - Status is cached for 5 minutes to avoid repeated CLI calls
 - AISim must be installed locally and on `PATH`: `pip install aisim` (Python 3.11 to 3.13). See [github.com/ai-dynamo/aisim](https://github.com/ai-dynamo/aisim#install)
-- When running inside Kubernetes, returns `runningInCluster: true` (AI Configurator is local-only)
+- When running inside Kubernetes, returns `runningInCluster: true` (AISim is local-only)
 
-### POST /aiconfigurator/analyze
+### POST /aisim/analyze
 
 Run an AISim recommendation for a model + GPU combination and return the best configuration it found.
 
@@ -1619,8 +1621,8 @@ Run an AISim recommendation for a model + GPU combination and return the best co
   },
   "mode": "aggregated",
   "replicas": 1,
-  "error": "AI Configurator CLI not found",
-  "warnings": ["AI Configurator not available, using default configuration"]
+  "error": "AISim CLI not found",
+  "warnings": ["AISim not available, using default configuration"]
 }
 ```
 
@@ -1651,9 +1653,9 @@ Run an AISim recommendation for a model + GPU combination and return the best co
 - AISim simulates vLLM, SGLang and TensorRT-LLM, and one search covers all three
 - `supportedBackends` lists the ones AISim could simulate for the request
 
-### POST /aiconfigurator/normalize-gpu
+### POST /aisim/normalize-gpu
 
-Normalize a GPU product string to AI Configurator format.
+Normalize a GPU product string to AISim format.
 
 **Request Body:**
 
@@ -1674,7 +1676,7 @@ Normalize a GPU product string to AI Configurator format.
 
 **Notes:**
 
-- Useful for converting Kubernetes node GPU labels to AI Configurator expected format
+- Useful for converting Kubernetes node GPU labels to AISim expected format
 - Handles various formats: NVIDIA prefixes, SXM/PCIe variants, Tesla prefixes
 
 ## Cost Estimation

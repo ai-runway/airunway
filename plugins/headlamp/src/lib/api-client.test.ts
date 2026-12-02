@@ -17,7 +17,7 @@ vi.mock('@airunway/shared/api', () => ({
     autoscaler: { getStatus: vi.fn() },
     huggingFace: { listModels: vi.fn(), getModelInfo: vi.fn() },
     aikit: { listModels: vi.fn(), buildModel: vi.fn() },
-    aiConfigurator: { analyze: vi.fn() },
+    aisim: { analyze: vi.fn() },
     metrics: { getDeploymentMetrics: vi.fn() },
   })),
 }));

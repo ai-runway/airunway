@@ -7,7 +7,7 @@ export * from './api';
 export * from './huggingface';
 export * from './metrics';
 export * from './autoscaler';
-export * from './aiconfigurator';
+export * from './aisim';
 export * from './costs';
 export * from './aikit';
 export * from './vllmRecipes';

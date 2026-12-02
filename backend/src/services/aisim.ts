@@ -1,8 +1,8 @@
 import type {
-  AIConfiguratorInput,
-  AIConfiguratorResult,
-  AIConfiguratorStatus,
-  AIConfiguratorConfig,
+  AISimInput,
+  AISimResult,
+  AISimStatus,
+  AISimConfig,
 } from '@airunway/shared';
 import logger from '../lib/logger';
 import * as fs from 'fs';
@@ -15,7 +15,7 @@ const K8S_SERVICE_ACCOUNT_TOKEN_PATH = '/var/run/secrets/kubernetes.io/serviceac
 
 /**
  * Check if AI Runway is running inside a Kubernetes cluster
- * AI Configurator is only available when running locally, not in-cluster
+ * AISim is only available when running locally, not in-cluster
  */
 function isRunningInCluster(): boolean {
   try {
@@ -85,14 +85,14 @@ function round2(value: number | null | undefined): number {
 }
 
 /** A worker of a recommended deployment, as AISim writes it. */
-interface AisimWorker {
+interface AISimWorker {
   parallelism?: { replicas?: number; tensor?: number; pipeline?: number };
   scheduler?: { max_batched_tokens?: number; max_sequences?: number };
   kv_cache?: { capacity?: { memory_fraction?: number } };
 }
 
 /** One evaluated configuration in AISim's result. */
-interface AisimCandidate {
+interface AISimCandidate {
   candidate_id: string;
   /** feasible, infeasible, unsupported, timed_out, failed or resource_limited */
   status: string;
@@ -105,15 +105,15 @@ interface AisimCandidate {
       mode?: string;
       backend?: string;
       context_length?: number | string;
-      workers?: { aggregated?: AisimWorker; prefill?: AisimWorker; decode?: AisimWorker };
+      workers?: { aggregated?: AISimWorker; prefill?: AISimWorker; decode?: AISimWorker };
     };
   };
 }
 
 /** The parts of AISim's `recommendation.json` (schema 1.x) that this service reads. */
-export interface AisimRecommendation {
+export interface AISimRecommendation {
   schema_version?: string;
-  candidates?: AisimCandidate[];
+  candidates?: AISimCandidate[];
   /** Candidate ids, best first */
   views?: { top_n?: string[] };
 }
@@ -125,7 +125,7 @@ const DEFAULT_GPU_SYSTEM: GpuSystem = 'h100_sxm';
 const STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
 
 /**
- * AI Configurator Service
+ * AISim Service
  *
  * Asks NVIDIA AISim, the successor of AI Configurator, for an inference configuration.
  * The `aisim` CLI must be installed locally and available in PATH (`pip install aisim`).
@@ -133,32 +133,33 @@ const STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
  * @see https://github.com/ai-dynamo/aisim
  * @see https://github.com/ai-dynamo/aisim/blob/main/docs/aic-backward-compatibility/migration.md
  */
-class AIConfiguratorService {
+class AISimService {
   private readonly CLI_COMMAND = 'aisim';
 
   // Cached status to avoid repeated CLI calls
-  private cachedStatus: AIConfiguratorStatus | null = null;
+  private cachedStatus: AISimStatus | null = null;
   private statusCacheTime: number = 0;
 
   /**
-   * Check if AI Configurator is available on the system
+   * Check if AISim is available on the system
    * Results are cached for 5 minutes to avoid repeated CLI calls
    * @param forceRefresh - If true, bypasses the cache and checks again
    */
-  async checkStatus(forceRefresh = false): Promise<AIConfiguratorStatus> {
-    if (process.env.AIRUNWAY_DISABLE_AICONFIGURATOR === 'true') {
+  async checkStatus(forceRefresh = false): Promise<AISimStatus> {
+    // AIRUNWAY_DISABLE_AICONFIGURATOR is the old name of this switch and still works
+    if (process.env.AIRUNWAY_DISABLE_AISIM === 'true' || process.env.AIRUNWAY_DISABLE_AICONFIGURATOR === 'true') {
       return {
         available: false,
-        error: 'AI Configurator CLI not found (disabled by AIRUNWAY_DISABLE_AICONFIGURATOR)',
+        error: 'AISim CLI not found (disabled by AIRUNWAY_DISABLE_AISIM)',
       };
     }
 
-    // If running in-cluster, AI Configurator is not applicable
+    // If running in-cluster, AISim is not applicable
     if (checkInCluster()) {
       return {
         available: false,
         runningInCluster: true,
-        error: 'AI Configurator is only available when running AI Runway locally',
+        error: 'AISim is only available when running AI Runway locally',
       };
     }
 
@@ -188,8 +189,8 @@ class AIConfiguratorService {
         // Parse version from output like "aisim 0.14.0" or "aisim 0.15.0.dev2026..."
         const versionMatch = stdout.match(/aisim\s+(\d[\w.+-]*)/i);
         const version = versionMatch ? versionMatch[1] : stdout.trim();
-        logger.info({ version }, 'AI Configurator is available');
-        const status: AIConfiguratorStatus = {
+        logger.info({ version }, 'AISim is available');
+        const status: AISimStatus = {
           available: true,
           version: version || 'unknown',
         };
@@ -199,9 +200,9 @@ class AIConfiguratorService {
         return status;
       }
 
-      const status: AIConfiguratorStatus = {
+      const status: AISimStatus = {
         available: false,
-        error: `AI Configurator exited with code ${exitCode}: ${stderr}`,
+        error: `AISim exited with code ${exitCode}: ${stderr}`,
       };
       // Cache negative result too (but it will be refreshed on next call after TTL)
       this.cachedStatus = status;
@@ -209,10 +210,10 @@ class AIConfiguratorService {
       return status;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
-      logger.debug({ error: message }, 'AI Configurator not available');
-      const status: AIConfiguratorStatus = {
+      logger.debug({ error: message }, 'AISim not available');
+      const status: AISimStatus = {
         available: false,
-        error: `AI Configurator CLI not found`,
+        error: `AISim CLI not found`,
       };
       // Cache negative result with shorter TTL (1 minute) so we retry sooner
       this.cachedStatus = status;
@@ -233,8 +234,8 @@ class AIConfiguratorService {
    * Run an AISim recommendation for a model + GPU combination
    * Returns the best configuration the search found
    */
-  async analyze(input: AIConfiguratorInput): Promise<AIConfiguratorResult> {
-    logger.info({ input }, 'Running AI Configurator analysis');
+  async analyze(input: AISimInput): Promise<AISimResult> {
+    logger.info({ input }, 'Running AISim analysis');
 
     // Validate modelId to prevent command injection
     // HuggingFace model IDs follow pattern: org/model-name or just model-name
@@ -259,7 +260,7 @@ class AIConfiguratorService {
         mode: 'aggregated',
         replicas: 1,
         error: status.error,
-        warnings: ['AI Configurator not available, using default configuration'],
+        warnings: ['AISim not available, using default configuration'],
       };
     }
 
@@ -306,12 +307,12 @@ class AIConfiguratorService {
       }
 
       const result = this.parseRecommendation(recommendation, input);
-      logger.info({ result, exitCode }, 'AI Configurator analysis complete');
+      logger.info({ result, exitCode }, 'AISim analysis complete');
       return result;
 
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
-      logger.error({ error: message }, 'AI Configurator execution failed');
+      logger.error({ error: message }, 'AISim execution failed');
       return {
         success: false,
         config: this.getDefaultConfig(input),
@@ -337,7 +338,7 @@ class AIConfiguratorService {
    * every backend and a few load levels, within the GPUs that are available.
    * Follows AISim's migration guide for `aiconfigurator cli default`.
    */
-  buildRecommendationConfig(input: AIConfiguratorInput): { config: Record<string, unknown>; system: GpuSystem } {
+  buildRecommendationConfig(input: AISimInput): { config: Record<string, unknown>; system: GpuSystem } {
     const system = this.mapGpuToSystem(input.gpuType);
     const gpuCount = Math.max(1, Math.floor(input.gpuCount));
 
@@ -445,12 +446,12 @@ class AIConfiguratorService {
   /**
    * Read AISim's result file, or null when the run did not write one
    */
-  private async readRecommendation(outputDir: string): Promise<AisimRecommendation | null> {
+  private async readRecommendation(outputDir: string): Promise<AISimRecommendation | null> {
     const file = Bun.file(path.join(outputDir, 'recommendation.json'));
     if (!(await file.exists())) {
       return null;
     }
-    return (await file.json()) as AisimRecommendation;
+    return (await file.json()) as AISimRecommendation;
   }
 
   /**
@@ -458,7 +459,7 @@ class AIConfiguratorService {
    * The best candidate is the first id of `views.top_n`; its `prediction_config`
    * is the concrete deployment AISim simulated.
    */
-  parseRecommendation(recommendation: AisimRecommendation, input: AIConfiguratorInput): AIConfiguratorResult {
+  parseRecommendation(recommendation: AISimRecommendation, input: AISimInput): AISimResult {
     const candidates = recommendation.candidates ?? [];
     const bestId = recommendation.views?.top_n?.[0];
     const best = candidates.find(c => c.candidate_id === bestId);
@@ -479,7 +480,7 @@ class AIConfiguratorService {
     }
 
     const defaults = this.getDefaultConfig(input);
-    const config: AIConfiguratorConfig = {
+    const config: AISimConfig = {
       tensorParallelDegree: worker.parallelism.tensor ?? 1,
       pipelineParallelDegree: worker.parallelism.pipeline ?? 1,
       maxBatchSize: worker.scheduler?.max_batched_tokens ?? defaults.maxBatchSize,
@@ -521,7 +522,7 @@ class AIConfiguratorService {
    * The backends AISim could simulate for this model and GPU: every searched
    * backend except one whose candidates were all rejected before a simulation ran
    */
-  private simulatedBackends(candidates: AisimCandidate[]): Backend[] {
+  private simulatedBackends(candidates: AISimCandidate[]): Backend[] {
     const simulated = new Set(['feasible', 'infeasible', 'timed_out']);
     return SEARCHED_BACKENDS.filter(backend => {
       const tried = candidates.filter(c => c.config?.backend === backend);
@@ -532,7 +533,7 @@ class AIConfiguratorService {
   /**
    * Say why a search ended without a recommendation, from the reason most candidates share
    */
-  private describeNoCandidate(candidates: AisimCandidate[]): string {
+  private describeNoCandidate(candidates: AISimCandidate[]): string {
     const counts = new Map<string, number>();
     for (const candidate of candidates) {
       const reason = candidate.reason_category ?? 'unknown';
@@ -556,10 +557,10 @@ class AIConfiguratorService {
   }
 
   /**
-   * Get default configuration when AI Configurator is unavailable
+   * Get default configuration when AISim is unavailable
    * Uses simple heuristics based on GPU count
    */
-  private getDefaultConfig(input: AIConfiguratorInput): AIConfiguratorConfig {
+  private getDefaultConfig(input: AISimInput): AISimConfig {
     // Simple heuristics for defaults
     const tensorParallel = Math.min(input.gpuCount, 8);
 
@@ -630,4 +631,4 @@ class AIConfiguratorService {
 }
 
 // Export singleton instance
-export const aiConfiguratorService = new AIConfiguratorService();
+export const aisimService = new AISimService();

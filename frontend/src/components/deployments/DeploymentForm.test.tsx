@@ -52,8 +52,8 @@ vi.mock('./CapacityWarning', () => ({
   CapacityWarning: () => null,
 }))
 
-vi.mock('./AIConfiguratorPanel', () => ({
-  AIConfiguratorPanel: () => null,
+vi.mock('./AISimPanel', () => ({
+  AISimPanel: () => null,
 }))
 
 vi.mock('./ManifestViewer', () => ({
