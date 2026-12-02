@@ -92,9 +92,9 @@ export function AIConfiguratorPanel({
           <p className="text-sm text-muted-foreground">
             {status?.error || (
               <>
-                AI Configurator is not installed.{' '}
+                AI Configurator needs AISim, which is not installed.{' '}
                 <a
-                  href="https://github.com/ai-dynamo/aiconfigurator"
+                  href="https://github.com/ai-dynamo/aisim#install"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-primary hover:underline"
@@ -189,9 +189,9 @@ export function AIConfiguratorPanel({
               />
               <ConfigItem
                 icon={<Zap className="h-4 w-4" />}
-                label="Batch Size"
-                value={`${result.config.maxBatchSize}`}
-                tooltip="Maximum number of requests to batch together"
+                label="Batched Tokens"
+                value={result.config.maxBatchSize.toLocaleString()}
+                tooltip="Maximum number of tokens the engine processes in one step"
               />
               <ConfigItem
                 icon={<Cpu className="h-4 w-4" />}

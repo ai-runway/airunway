@@ -1481,18 +1481,18 @@ Set up build infrastructure (deploy registry and BuildKit if needed).
 
 ## AI Configurator
 
-Endpoints for NVIDIA AI Configurator integration to get optimal inference configurations.
+Endpoints that ask NVIDIA [AISim](https://github.com/ai-dynamo/aisim), the successor of AI Configurator, for an inference configuration.
 
 ### GET /aiconfigurator/status
 
-Check if AI Configurator CLI is available on the system.
+Check if the `aisim` CLI is available on the system.
 
 **Response (available):**
 
 ```json
 {
   "available": true,
-  "version": "0.4.0"
+  "version": "0.14.0"
 }
 ```
 
@@ -1518,12 +1518,12 @@ Check if AI Configurator CLI is available on the system.
 **Notes:**
 
 - Status is cached for 5 minutes to avoid repeated CLI calls
-- AI Configurator must be installed locally: [github.com/ai-dynamo/aiconfigurator](https://github.com/ai-dynamo/aiconfigurator)
+- AISim must be installed locally and on `PATH`: `pip install aisim` (Python 3.11 to 3.13). See [github.com/ai-dynamo/aisim](https://github.com/ai-dynamo/aisim#install)
 - When running inside Kubernetes, returns `runningInCluster: true` (AI Configurator is local-only)
 
 ### POST /aiconfigurator/analyze
 
-Analyze a model + GPU combination and return optimal configuration.
+Run an AISim recommendation for a model + GPU combination and return the best configuration it found.
 
 **Request Body:**
 
@@ -1533,7 +1533,7 @@ Analyze a model + GPU combination and return optimal configuration.
   "gpuType": "H100-80GB",
   "gpuCount": 2,
   "optimizeFor": "throughput",
-  "maxLatencyMs": 100
+  "maxLatencyMs": 2000
 }
 ```
 
@@ -1541,12 +1541,12 @@ Analyze a model + GPU combination and return optimal configuration.
 
 - `modelId` - HuggingFace model ID (validated format: `org/model-name` or `model-name`)
 - `gpuType` - GPU type (e.g., "A100-80GB", "H100", "L40S")
-- `gpuCount` - Number of GPUs available (minimum: 1)
+- `gpuCount` - Number of GPUs available (minimum: 1). The recommendation may use fewer
 
 **Optional Fields:**
 
-- `optimizeFor` - Optimization target: `"throughput"` (default) or `"latency"`
-- `maxLatencyMs` - Target time-to-first-token latency constraint in milliseconds
+- `optimizeFor` - Optimization target: `"throughput"` (default, most output tokens per second) or `"latency"` (lowest time to first token)
+- `maxLatencyMs` - Time-to-first-token limit in milliseconds (default: 2000)
 
 **Response (success):**
 
@@ -1556,21 +1556,21 @@ Analyze a model + GPU combination and return optimal configuration.
   "config": {
     "tensorParallelDegree": 1,
     "pipelineParallelDegree": 1,
-    "maxBatchSize": 256,
+    "maxBatchSize": 16384,
     "maxNumSeqs": 256,
-    "gpuMemoryUtilization": 0.8,
-    "maxModelLen": 5000
+    "gpuMemoryUtilization": 0.9,
+    "maxModelLen": 40960
   },
   "mode": "aggregated",
-  "replicas": 1,
+  "replicas": 2,
   "warnings": [],
   "estimatedPerformance": {
-    "throughputTokensPerSec": 8901.5,
-    "latencyP50Ms": 187.99,
-    "latencyP99Ms": 281.98,
+    "throughputTokensPerSec": 5543.71,
+    "latencyP50Ms": 145.68,
+    "latencyP99Ms": 1115.25,
     "gpuUtilization": 0.8
   },
-  "backend": "vllm",
+  "backend": "trtllm",
   "supportedBackends": ["vllm", "sglang", "trtllm"]
 }
 ```
@@ -1581,14 +1581,14 @@ Analyze a model + GPU combination and return optimal configuration.
 {
   "success": true,
   "config": {
-    "tensorParallelDegree": 1,
+    "tensorParallelDegree": 2,
     "pipelineParallelDegree": 1,
-    "maxBatchSize": 256,
+    "maxBatchSize": 8192,
     "maxNumSeqs": 256,
-    "gpuMemoryUtilization": 0.8,
-    "maxModelLen": 5000,
-    "prefillTensorParallel": 1,
-    "decodeTensorParallel": 1,
+    "gpuMemoryUtilization": 0.9,
+    "maxModelLen": 40960,
+    "prefillTensorParallel": 4,
+    "decodeTensorParallel": 2,
     "prefillReplicas": 1,
     "decodeReplicas": 1
   },
@@ -1596,12 +1596,12 @@ Analyze a model + GPU combination and return optimal configuration.
   "replicas": 1,
   "warnings": [],
   "estimatedPerformance": {
-    "throughputTokensPerSec": 8405.12,
-    "latencyP50Ms": 25.42,
-    "latencyP99Ms": 38.13,
+    "throughputTokensPerSec": 419.67,
+    "latencyP50Ms": 221.01,
+    "latencyP99Ms": 431.24,
     "gpuUtilization": 0.8
   },
-  "backend": "vllm",
+  "backend": "trtllm",
   "supportedBackends": ["vllm", "sglang", "trtllm"]
 }
 ```
@@ -1624,15 +1624,32 @@ Analyze a model + GPU combination and return optimal configuration.
 }
 ```
 
+**Fields:**
+
+- `config.maxBatchSize` - Tokens the engine processes in one step (`max-num-batched-tokens`)
+- `config.maxNumSeqs` - Sequences in flight per engine (`max-num-seqs`)
+- `config.maxModelLen` - Context length the simulated deployment was sized for (the model maximum)
+- `estimatedPerformance.latencyP50Ms`, `latencyP99Ms` - Simulated time to first token
+- `estimatedPerformance.gpuUtilization` - A fixed placeholder: AISim does not report it
+
 **Modes:**
 
 - `aggregated` - Traditional serving where prefill and decode run on same GPUs
-- `disaggregated` - Prefill and decode separated for lower latency (NVIDIA Dynamo feature)
+- `disaggregated` - Prefill and decode separated for lower latency (NVIDIA Dynamo feature). Searched when at least 2 GPUs are available
 
-**Supported Backends by GPU:**
+**How the recommendation is made:**
 
-- H100: vLLM, SGLang, TensorRT-LLM
-- A100, H200, L40S, B200, GB200: TensorRT-LLM only (vLLM data not available in AI Configurator)
+- The service writes a `recommendation.yaml` and runs `aisim recommend`, then reads the best candidate of `recommendation.json`
+- AISim simulates each candidate serving 4000-token requests with 1000-token answers, at 4, 16 or 64 requests in flight
+- A candidate qualifies when its mean time to first token is within `maxLatencyMs` and its mean time between tokens is within 30 ms
+- The search evaluates 24 candidates with a fixed seed, so the same request gives the same answer. It is a starting point, not an exhaustive search
+- A result is a simulation, not a measurement
+- A search took 15 to 25 seconds on a 32-core workstation. From AISim 0.15 the first one also downloads about 500 MB of performance data, which can take several minutes
+
+**Supported Backends:**
+
+- AISim simulates vLLM, SGLang and TensorRT-LLM, and one search covers all three
+- `supportedBackends` lists the ones AISim could simulate for the request
 
 ### POST /aiconfigurator/normalize-gpu
 

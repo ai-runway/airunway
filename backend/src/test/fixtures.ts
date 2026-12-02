@@ -19,6 +19,7 @@ import type {
   DetailedClusterCapacity,
   PodFailureReason,
 } from '@airunway/shared';
+import type { AisimRecommendation } from '../services/aiconfigurator';
 import type { HelmResult } from '../services/helm';
 
 // ============================================================================
@@ -64,7 +65,7 @@ export const autoscalerStatus: AutoscalerStatusInfo = {
 
 export const aiConfiguratorStatusAvailable: AIConfiguratorStatus = {
   available: true,
-  version: '0.4.0',
+  version: '0.14.0',
 };
 
 export const aiConfiguratorStatusUnavailable: AIConfiguratorStatus = {
@@ -86,6 +87,160 @@ export const aiConfiguratorSuccessResult: AIConfiguratorResult = {
   replicas: 1,
   backend: 'vllm',
   supportedBackends: ['vllm', 'sglang', 'trtllm'],
+};
+
+// Cut from the recommendation.json that `aisim recommend` 0.14.0 wrote for the inputs this service
+// builds. Each keeps a few of the 24 candidates and only the fields the service reads.
+
+/** Qwen/Qwen3-0.6B on two A100: the best candidate is aggregated */
+export const aisimAggregatedRecommendation: AisimRecommendation = {
+  schema_version: '1.1',
+  candidates: [
+    {
+      candidate_id: 'candidate-000004',
+      status: 'feasible',
+      reason_category: null,
+      reason: null,
+      metrics: { output_throughput_tok_s: 5543.71, mean_ttft_ms: 383.56, median_ttft_ms: 145.68, p99_ttft_ms: 1115.25 },
+      config: { backend: 'trtllm' },
+      prediction_config: {
+        engine: {
+          mode: 'aggregated',
+          backend: 'trtllm',
+          context_length: 40960,
+          workers: {
+            aggregated: { parallelism: { replicas: 2, tensor: 1, pipeline: 1 }, scheduler: { max_batched_tokens: 16384, max_sequences: 256 }, kv_cache: { capacity: { memory_fraction: 0.9 } } },
+          },
+        },
+      },
+    },
+    {
+      candidate_id: 'candidate-000003',
+      status: 'feasible',
+      reason_category: null,
+      reason: null,
+      metrics: { output_throughput_tok_s: 1091.86, mean_ttft_ms: 88.4, median_ttft_ms: 88.4, p99_ttft_ms: 88.4 },
+      config: { backend: 'vllm' },
+      prediction_config: {
+        engine: {
+          mode: 'aggregated',
+          backend: 'vllm',
+          context_length: 40960,
+          workers: {
+            aggregated: { parallelism: { replicas: 1, tensor: 2, pipeline: 1 }, scheduler: { max_batched_tokens: 16384, max_sequences: 512 }, kv_cache: { capacity: { memory_fraction: 0.9 } } },
+          },
+        },
+      },
+    },
+  ],
+  views: { top_n: ['candidate-000004', 'candidate-000003'] },
+};
+
+/** Qwen/Qwen3-32B-FP8 on eight H200, for the lowest latency: the best candidate is disaggregated */
+export const aisimDisaggregatedRecommendation: AisimRecommendation = {
+  schema_version: '1.1',
+  candidates: [
+    {
+      candidate_id: 'candidate-000024',
+      status: 'feasible',
+      reason_category: null,
+      reason: null,
+      metrics: { output_throughput_tok_s: 419.67, mean_ttft_ms: 223.77, median_ttft_ms: 221.01, p99_ttft_ms: 431.24 },
+      config: { backend: 'trtllm' },
+      prediction_config: {
+        engine: {
+          mode: 'disaggregated',
+          backend: 'trtllm',
+          context_length: 40960,
+          workers: {
+            prefill: { parallelism: { replicas: 1, tensor: 4, pipeline: 1 }, scheduler: { max_batched_tokens: 8192, max_sequences: 32 }, kv_cache: { capacity: { memory_fraction: 0.9 } } },
+            decode: { parallelism: { replicas: 1, tensor: 2, pipeline: 1 }, scheduler: { max_batched_tokens: 8192, max_sequences: 256 }, kv_cache: { capacity: { memory_fraction: 0.9 } } },
+          },
+        },
+      },
+    },
+    {
+      candidate_id: 'candidate-000001',
+      status: 'feasible',
+      reason_category: null,
+      reason: null,
+      metrics: { output_throughput_tok_s: 1386.23, mean_ttft_ms: 731.52, median_ttft_ms: 883.05, p99_ttft_ms: 1161.63 },
+      config: { backend: 'sglang' },
+      prediction_config: {
+        engine: {
+          mode: 'aggregated',
+          backend: 'sglang',
+          context_length: 40960,
+          workers: {
+            aggregated: { parallelism: { replicas: 2, tensor: 2, pipeline: 1 }, scheduler: { max_batched_tokens: 16384, max_sequences: 512 }, kv_cache: { capacity: { memory_fraction: 0.88 } } },
+          },
+        },
+      },
+    },
+    {
+      candidate_id: 'candidate-000005',
+      status: 'infeasible',
+      reason_category: 'sla_constraint',
+      reason: 'strict aggregate SLA violation: ttft 2354.14ms > 2000ms',
+      metrics: { output_throughput_tok_s: 928.1, mean_ttft_ms: 2354.14, median_ttft_ms: 2354.14, p99_ttft_ms: 2354.14 },
+      config: { backend: 'trtllm' },
+      prediction_config: {
+        engine: {
+          mode: 'aggregated',
+          backend: 'trtllm',
+          context_length: 40960,
+          workers: {
+            aggregated: { parallelism: { replicas: 2, tensor: 1, pipeline: 1 }, scheduler: { max_batched_tokens: 32768, max_sequences: 1024 }, kv_cache: { capacity: { memory_fraction: 0.9 } } },
+          },
+        },
+      },
+    },
+  ],
+  views: { top_n: ['candidate-000024', 'candidate-000001'] },
+};
+
+/** Qwen/Qwen3-32B-FP8 on eight H200 with a 1 ms latency limit: no candidate qualifies */
+export const aisimNoCandidateRecommendation: AisimRecommendation = {
+  schema_version: '1.1',
+  candidates: [
+    {
+      candidate_id: 'candidate-000003',
+      status: 'infeasible',
+      reason_category: 'sla_constraint',
+      reason: 'strict aggregate SLA violation: ttft 385.574ms > 1ms',
+      metrics: { output_throughput_tok_s: 480.65, mean_ttft_ms: 385.57, median_ttft_ms: 385.57, p99_ttft_ms: 385.57 },
+      config: { backend: 'vllm' },
+      prediction_config: {
+        engine: {
+          mode: 'aggregated',
+          backend: 'vllm',
+          context_length: 40960,
+          workers: {
+            aggregated: { parallelism: { replicas: 1, tensor: 4, pipeline: 1 }, scheduler: { max_batched_tokens: 16384, max_sequences: 512 }, kv_cache: { capacity: { memory_fraction: 0.9 } } },
+          },
+        },
+      },
+    },
+    {
+      candidate_id: 'candidate-000004',
+      status: 'infeasible',
+      reason_category: 'sla_constraint',
+      reason: 'strict aggregate SLA violation: ttft 1332.48ms > 1ms',
+      metrics: { output_throughput_tok_s: 4089.94, mean_ttft_ms: 1332.48, median_ttft_ms: 701.42, p99_ttft_ms: 3809.62 },
+      config: { backend: 'trtllm' },
+      prediction_config: {
+        engine: {
+          mode: 'aggregated',
+          backend: 'trtllm',
+          context_length: 40960,
+          workers: {
+            aggregated: { parallelism: { replicas: 3, tensor: 2, pipeline: 1 }, scheduler: { max_batched_tokens: 16384, max_sequences: 256 }, kv_cache: { capacity: { memory_fraction: 0.9 } } },
+          },
+        },
+      },
+    },
+  ],
+  views: { top_n: [] },
 };
 
 // ============================================================================
