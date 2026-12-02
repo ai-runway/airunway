@@ -174,7 +174,7 @@ Located in `src/test/helpers.ts`:
 Located in `src/test/fixtures.ts`. Shared mock data organized by domain:
 
 - **Autoscaler**: `autoscalerDetectionAKS`, `autoscalerDetectionCA`, `autoscalerDetectionNone`, `autoscalerStatus`
-- **AI Configurator**: `aiConfiguratorStatusAvailable`, `aiConfiguratorStatusUnavailable`, `aiConfiguratorSuccessResult`
+- **AISim**: `aisimStatusAvailable`, `aisimStatusUnavailable`, `aisimSuccessResult`
 - **Deployments**: `mockDeployment`, `mockDeploymentWithPendingPod`, `mockDeploymentManifest`, `mockPod`, `mockPendingPod`
 - **HuggingFace OAuth**: `mockHfUser`, `mockHfTokenExchange`, `mockHfTokenValidation`, `mockHfTokenValidationInvalid`
 - **HuggingFace Secrets**: `mockHfSecretStatusConfigured`, `mockHfSecretStatusEmpty`, `mockHfDistributeResult`, `mockHfDeleteResult`

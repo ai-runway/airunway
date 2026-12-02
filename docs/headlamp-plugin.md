@@ -100,7 +100,7 @@ airunway/
 │       ├── autoscaler.ts             # autoscalerApi
 │       ├── huggingface.ts            # huggingFaceApi
 │       ├── aikit.ts                  # aikitApi
-│       └── aiconfigurator.ts         # aiConfiguratorApi
+│       └── aisim.ts                  # aisimApi
 │
 ├── plugins/
 │   └── headlamp/                      # Headlamp plugin
@@ -162,7 +162,7 @@ airunway/
 - Deployment details with pod status and conditions
 - Multi-step create wizard with model selection, runtime choice, and resource configuration
 - Delete with confirmation dialog
-- AI Configurator integration for intelligent configuration suggestions
+- AISim integration for intelligent configuration suggestions
 
 ### Model Catalog
 - Browse curated models

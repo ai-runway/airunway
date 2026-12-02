@@ -732,39 +732,39 @@ export const aikitApi = {
 };
 
 // ============================================================================
-// AI Configurator API
+// AISim API
 // ============================================================================
 
-// Re-export AI Configurator types from shared
+// Re-export AISim types from shared
 export type {
-  AIConfiguratorInput,
-  AIConfiguratorResult,
-  AIConfiguratorStatus,
-  AIConfiguratorConfig,
-  AIConfiguratorPerformance,
+  AISimInput,
+  AISimResult,
+  AISimStatus,
+  AISimConfig,
+  AISimPerformance,
 } from '@airunway/shared';
 
 // Import types for internal use
 import type {
-  AIConfiguratorInput,
-  AIConfiguratorResult,
-  AIConfiguratorStatus,
+  AISimInput,
+  AISimResult,
+  AISimStatus,
 } from '@airunway/shared';
 
-export const aiConfiguratorApi = {
-  /** Check if AI Configurator is available */
-  getStatus: () => request<AIConfiguratorStatus>('/aiconfigurator/status'),
+export const aisimApi = {
+  /** Check if AISim is available */
+  getStatus: () => request<AISimStatus>('/aisim/status'),
 
   /** Analyze model + GPU and get optimal configuration */
-  analyze: (input: AIConfiguratorInput) =>
-    request<AIConfiguratorResult>('/aiconfigurator/analyze', {
+  analyze: (input: AISimInput) =>
+    request<AISimResult>('/aisim/analyze', {
       method: 'POST',
       body: JSON.stringify(input),
     }),
 
-  /** Normalize GPU product string to AI Configurator format */
+  /** Normalize GPU product string to AISim format */
   normalizeGpu: (gpuProduct: string) =>
-    request<{ gpuProduct: string; normalized: string }>('/aiconfigurator/normalize-gpu', {
+    request<{ gpuProduct: string; normalized: string }>('/aisim/normalize-gpu', {
       method: 'POST',
       body: JSON.stringify({ gpuProduct }),
     }),

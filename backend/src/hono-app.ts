@@ -29,7 +29,7 @@ import {
   autoscaler,
   runtimes,
   aikit,
-  aiconfigurator,
+  aisim,
   costs,
   gateway,
   vllmRecipes,
@@ -214,7 +214,10 @@ app.route('/api/secrets', secrets);
 app.route('/api/autoscaler', autoscaler);
 app.route('/api/runtimes', runtimes);
 app.route('/api/aikit', aikit);
-app.route('/api/aiconfigurator', aiconfigurator);
+app.route('/api/aisim', aisim);
+// These routes were under /api/aiconfigurator before the service moved to AISim.
+// The old path keeps working for clients that have not switched yet.
+app.route('/api/aiconfigurator', aisim);
 app.route('/api/costs', costs);
 app.route('/api/gateway', gateway);
 app.route('/api/vllm/recipes', vllmRecipes);

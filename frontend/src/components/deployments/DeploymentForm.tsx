@@ -14,11 +14,11 @@ import { usePremadeModels } from '@/hooks/useAikit'
 import { useGatewayStatus } from '@/hooks/useGateway'
 import { useToast } from '@/hooks/useToast'
 import { generateDeploymentName, cn } from '@/lib/utils'
-import { type Model, type DetailedClusterCapacity, type AutoscalerDetectionResult, type RuntimeStatus, type PremadeModel, type AIConfiguratorResult, aikitApi, vllmRecipesApi, type Engine, type KaitoResourceType, type VllmRecipeIndexEntry, type VllmRecipeResolveRequest, type VllmRecipeResolveResult } from '@/lib/api'
+import { type Model, type DetailedClusterCapacity, type AutoscalerDetectionResult, type RuntimeStatus, type PremadeModel, type AISimResult, aikitApi, vllmRecipesApi, type Engine, type KaitoResourceType, type VllmRecipeIndexEntry, type VllmRecipeResolveRequest, type VllmRecipeResolveResult } from '@/lib/api'
 import { getEngineDisplayName } from '@/lib/deploymentDisplay'
 import { ChevronDown, AlertCircle, Rocket, CheckCircle2, Sparkles, AlertTriangle, Server, Cpu, Box, Loader2, HardDrive } from 'lucide-react'
 import { CapacityWarning } from './CapacityWarning'
-import { AIConfiguratorPanel } from './AIConfiguratorPanel'
+import { AISimPanel } from './AISimPanel'
 import { ManifestViewer } from './ManifestViewer'
 import { CostEstimate } from './CostEstimate'
 import { StorageVolumesSection } from './StorageVolumesSection'
@@ -31,12 +31,12 @@ interface GpuPerReplicaFieldProps {
   onChange: (value: number) => void
   maxGpus?: number
   recommendation: GpuRecommendation
-  aiConfigRecommended?: number | null
+  aisimRecommended?: number | null
   multiNode?: MultiNodeRecommendation | null
 }
 
-function GpuPerReplicaField({ id, value, onChange, maxGpus = 8, recommendation, aiConfigRecommended, multiNode }: GpuPerReplicaFieldProps) {
-  const isAiOptimized = aiConfigRecommended != null && value === aiConfigRecommended
+function GpuPerReplicaField({ id, value, onChange, maxGpus = 8, recommendation, aisimRecommended, multiNode }: GpuPerReplicaFieldProps) {
+  const isAiOptimized = aisimRecommended != null && value === aisimRecommended
   const isRecommended = value === recommendation.recommendedGpus
 
   return (
@@ -474,13 +474,13 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
   const isRuntimeReady = canDeployWithRuntime(selectedRuntimeStatus)
   const isSelectedCrdLessRuntimeNotReady = isSelectedCrdLessRuntime && !isRuntimeReady
 
-  // AI Configurator state - tracks supported backends and recommended mode
-  const [aiConfigSupportedBackends, setAiConfigSupportedBackends] = useState<string[] | null>(null)
-  const [aiConfigRecommendedBackend, setAiConfigRecommendedBackend] = useState<string | null>(null)
-  const [aiConfigRecommendedMode, setAiConfigRecommendedMode] = useState<DeploymentMode | null>(null)
-  const [topologyManagedByAIConfig, setTopologyManagedByAIConfig] = useState(false)
-  // Track AI Configurator recommended values for disaggregated mode
-  const [aiConfigRecommendedValues, setAiConfigRecommendedValues] = useState<{
+  // AISim state - tracks supported backends and recommended mode
+  const [aisimSupportedBackends, setAisimSupportedBackends] = useState<string[] | null>(null)
+  const [aisimRecommendedBackend, setAisimRecommendedBackend] = useState<string | null>(null)
+  const [aisimRecommendedMode, setAisimRecommendedMode] = useState<DeploymentMode | null>(null)
+  const [topologyManagedByAISim, setTopologyManagedByAISim] = useState(false)
+  // Track AISim recommended values for disaggregated mode
+  const [aisimRecommendedValues, setAisimRecommendedValues] = useState<{
     prefillReplicas?: number
     decodeReplicas?: number
     prefillGpus?: number
@@ -793,7 +793,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
       config.mode === 'aggregated' &&
       config.engine === 'vllm';
 
-    if (topologyManagedByAIConfig) {
+    if (topologyManagedByAISim) {
       return;
     }
 
@@ -868,7 +868,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
     selectedRuntime,
     config.engine,
     config.mode,
-    topologyManagedByAIConfig,
+    topologyManagedByAISim,
   ])
 
   // Apply (or strip) FP8 precision engine args based on the Deploy page's
@@ -913,7 +913,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
   // Handle runtime change - update namespace and engine
   const handleRuntimeChange = (runtime: string) => {
     runtimeManuallySelectedRef.current = true
-    setTopologyManagedByAIConfig(false)
+    setTopologyManagedByAISim(false)
     setSelectedRuntime(runtime)
     const runtimeEngines = getRuntimeEngines(runtimes?.find(r => r.id === runtime))
     const newAvailableEngines = model.supportedEngines.filter((engine) => runtimeEngines.includes(engine))
@@ -972,13 +972,13 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
       setKaitoComputeType('cpu')
     }
 
-    // Reset AI Configurator state when switching away from Dynamo
+    // Reset AISim state when switching away from Dynamo
     // This ensures optimization badges are cleared when changing providers
     if (runtime !== 'dynamo') {
-      setAiConfigSupportedBackends(null)
-      setAiConfigRecommendedBackend(null)
-      setAiConfigRecommendedMode(null)
-      setAiConfigRecommendedValues(null)
+      setAisimSupportedBackends(null)
+      setAisimRecommendedBackend(null)
+      setAisimRecommendedMode(null)
+      setAisimRecommendedValues(null)
       // Clear storage config (storage volumes are only for Dynamo)
       setConfig(prev => ({ ...prev, storage: undefined }))
     }
@@ -1148,11 +1148,11 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
     setConfig((prev) => ({ ...prev, [key]: value }))
   }
 
-  // Handler for applying AI Configurator recommendations
-  const handleApplyAIConfig = useCallback((result: AIConfiguratorResult) => {
+  // Handler for applying AISim recommendations
+  const handleApplyAISim = useCallback((result: AISimResult) => {
     const cfg = result.config
 
-    // Map AI Configurator backend to our engine type
+    // Map AISim backend to our engine type
     const backendToEngine: Record<string, Engine> = {
       'vllm': 'vllm',
       'sglang': 'sglang',
@@ -1162,24 +1162,24 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
 
     // Store supported backends info for engine selection UI
     if (result.supportedBackends) {
-      setAiConfigSupportedBackends(result.supportedBackends)
+      setAisimSupportedBackends(result.supportedBackends)
     }
     if (result.backend) {
-      setAiConfigRecommendedBackend(result.backend)
+      setAisimRecommendedBackend(result.backend)
     }
 
     // Store recommended mode
-    setAiConfigRecommendedMode(result.mode)
+    setAisimRecommendedMode(result.mode)
 
     // Store recommended values for badges
-    setAiConfigRecommendedValues({
+    setAisimRecommendedValues({
       prefillReplicas: cfg.prefillReplicas,
       decodeReplicas: cfg.decodeReplicas,
       prefillGpus: cfg.prefillTensorParallel || cfg.tensorParallelDegree,
       decodeGpus: cfg.decodeTensorParallel || cfg.tensorParallelDegree,
       gpuPerReplica: cfg.tensorParallelDegree,
     })
-    setTopologyManagedByAIConfig(true)
+    setTopologyManagedByAISim(true)
 
     setConfig(prev => {
       const nextEngine = recommendedEngine || prev.engine
@@ -1214,7 +1214,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
         mode: result.mode,
         replicas: result.replicas,
         contextLength: cfg.maxModelLen,
-        // Set engine if AI Configurator recommended one
+        // Set engine if AISim recommended one
         ...(recommendedEngine && { engine: recommendedEngine }),
         resources: {
           ...prev.resources,
@@ -1239,7 +1239,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
       : ''
     toast({
       title: 'Configuration Applied',
-      description: `AI Configurator recommendations applied. TP=${cfg.tensorParallelDegree}${pipelineInfo}, Context=${cfg.maxModelLen}${engineInfo}`,
+      description: `AISim recommendations applied. TP=${cfg.tensorParallelDegree}${pipelineInfo}, Context=${cfg.maxModelLen}${engineInfo}`,
       variant: 'success',
     })
   }, [selectedRuntime, toast])
@@ -1518,19 +1518,19 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
         </div>
       )}
 
-      {/* AI Configurator Panel - only show for Dynamo runtime */}
+      {/* AISim Panel - only show for Dynamo runtime */}
       {selectedRuntime === 'dynamo' && (
-        <AIConfiguratorPanel
+        <AISimPanel
           modelId={model.id}
           detailedCapacity={detailedCapacity}
-          onApplyConfig={handleApplyAIConfig}
+          onApplyConfig={handleApplyAISim}
           onDiscard={() => {
-            // Clear AI Configurator state when discarding
-            setTopologyManagedByAIConfig(false)
-            setAiConfigSupportedBackends(null)
-            setAiConfigRecommendedBackend(null)
-            setAiConfigRecommendedMode(null)
-            setAiConfigRecommendedValues(null)
+            // Clear AISim state when discarding
+            setTopologyManagedByAISim(false)
+            setAisimSupportedBackends(null)
+            setAisimRecommendedBackend(null)
+            setAisimRecommendedMode(null)
+            setAisimRecommendedValues(null)
           }}
         />
       )}
@@ -1616,17 +1616,17 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
               <RadioGroup
                 value={config.engine}
                 onValueChange={(value) => {
-                  // Only allow changing to supported backends if AI Configurator has set restrictions
-                  if (!aiConfigSupportedBackends || aiConfigSupportedBackends.includes(value)) {
-                    setTopologyManagedByAIConfig(false)
+                  // Only allow changing to supported backends if AISim has set restrictions
+                  if (!aisimSupportedBackends || aisimSupportedBackends.includes(value)) {
+                    setTopologyManagedByAISim(false)
                     updateConfig('engine', value as Engine)
                   }
                 }}
                 className="grid gap-4 sm:grid-cols-3"
               >
                 {availableEngines.map((engine) => {
-                  const isUnavailable = aiConfigSupportedBackends !== null && !aiConfigSupportedBackends.includes(engine)
-                  const isRecommended = aiConfigRecommendedBackend === engine
+                  const isUnavailable = aisimSupportedBackends !== null && !aisimSupportedBackends.includes(engine)
+                  const isRecommended = aisimRecommendedBackend === engine
 
                   return (
                     <div
@@ -1660,9 +1660,9 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
                   )
                 })}
               </RadioGroup>
-              {aiConfigSupportedBackends && aiConfigSupportedBackends.length < availableEngines.length && (
+              {aisimSupportedBackends && aisimSupportedBackends.length < availableEngines.length && (
                 <p className="text-xs text-muted-foreground">
-                  Some model servers are unavailable based on your GPU type. AI Configurator recommends {aiConfigRecommendedBackend ? getEngineDisplayName(aiConfigRecommendedBackend) : 'a compatible model server'}.
+                  Some model servers are unavailable based on your GPU type. AISim recommends {aisimRecommendedBackend ? getEngineDisplayName(aisimRecommendedBackend) : 'a compatible model server'}.
                 </p>
               )}
             </div>
@@ -1909,7 +1909,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
               // Only allow changing to disaggregated for runtimes that advertise it
               if (supportsDisaggregatedMode || value === 'aggregated') {
                 const newMode = value as DeploymentMode;
-                setTopologyManagedByAIConfig(false)
+                setTopologyManagedByAISim(false)
                 // Clear aggregated-only multi-node overrides when switching to disaggregated
                 if (newMode === 'disaggregated') {
                   setConfig(prev => {
@@ -1932,7 +1932,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
               <div>
                 <Label htmlFor="mode-aggregated" className="cursor-pointer font-medium flex items-center gap-2">
                   Aggregated (Standard)
-                  {aiConfigRecommendedMode === 'aggregated' && (
+                  {aisimRecommendedMode === 'aggregated' && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                       <Sparkles className="h-3 w-3" />
                       Optimized
@@ -1957,7 +1957,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
                   className={cn("font-medium flex items-center gap-2", !supportsDisaggregatedMode ? "cursor-not-allowed" : "cursor-pointer")}
                 >
                   Disaggregated (P/D)
-                  {aiConfigRecommendedMode === 'disaggregated' && (
+                  {aisimRecommendedMode === 'disaggregated' && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                       <Sparkles className="h-3 w-3" />
                       Optimized
@@ -2003,7 +2003,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
                 id="gpusPerReplica"
                 value={config.resources?.gpu || gpuRecommendation.recommendedGpus}
                 onChange={(value) => {
-                  setTopologyManagedByAIConfig(false)
+                  setTopologyManagedByAISim(false)
                   // Recalculate multi-node when GPU count changes (Dynamo + vLLM only)
                   const estimatedMem = gpuRecommendation.estimatedMemoryGb;
                   const gpuMem = detailedCapacity?.totalMemoryGb;
@@ -2038,7 +2038,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
                 }}
                 maxGpus={detailedCapacity?.maxNodeGpuCapacity || 8}
                 recommendation={gpuRecommendation}
-                aiConfigRecommended={aiConfigRecommendedValues?.gpuPerReplica}
+                aisimRecommended={aisimRecommendedValues?.gpuPerReplica}
                 multiNode={currentMultiNode}
               />
 
@@ -2077,7 +2077,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
                   <div className="space-y-2">
                     <Label htmlFor="prefillReplicas" className="flex items-center gap-2">
                       Replicas
-                      {aiConfigRecommendedValues?.prefillReplicas === config.prefillReplicas && (
+                      {aisimRecommendedValues?.prefillReplicas === config.prefillReplicas && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                           <Sparkles className="h-2.5 w-2.5" />
                         </span>
@@ -2095,7 +2095,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
                   <div className="space-y-2">
                     <Label htmlFor="prefillGpus" className="flex items-center gap-2">
                       GPUs per Worker
-                      {aiConfigRecommendedValues?.prefillGpus === config.prefillGpus && (
+                      {aisimRecommendedValues?.prefillGpus === config.prefillGpus && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                           <Sparkles className="h-2.5 w-2.5" />
                         </span>
@@ -2120,7 +2120,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
                   <div className="space-y-2">
                     <Label htmlFor="decodeReplicas" className="flex items-center gap-2">
                       Replicas
-                      {aiConfigRecommendedValues?.decodeReplicas === config.decodeReplicas && (
+                      {aisimRecommendedValues?.decodeReplicas === config.decodeReplicas && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                           <Sparkles className="h-2.5 w-2.5" />
                         </span>
@@ -2138,7 +2138,7 @@ export function DeploymentForm({ model, detailedCapacity, autoscaler, runtimes, 
                   <div className="space-y-2">
                     <Label htmlFor="decodeGpus" className="flex items-center gap-2">
                       GPUs per Worker
-                      {aiConfigRecommendedValues?.decodeGpus === config.decodeGpus && (
+                      {aisimRecommendedValues?.decodeGpus === config.decodeGpus && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                           <Sparkles className="h-2.5 w-2.5" />
                         </span>

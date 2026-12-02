@@ -243,14 +243,14 @@ Handles KAITO/AIKit image operations:
 - Build custom images from HuggingFace GGUF files
 - Generate image references for deployments
 
-### AIConfiguratorService
-Interfaces with NVIDIA AI Configurator for optimal inference configuration:
-- Check if AI Configurator CLI is available locally (with 5-minute caching)
-- Analyze model + GPU combinations to get optimal settings (tensor parallelism, batch size, etc.)
-- Parse AI Configurator CSV output into deployment configuration
+### AISimService
+Asks NVIDIA AISim, the successor of AI Configurator, for an inference configuration:
+- Check if the `aisim` CLI is available locally (with 5-minute caching)
+- Run `aisim recommend` for a model + GPU combination to get settings (tensor parallelism, replicas, engine limits, etc.)
+- Read AISim's `recommendation.json` into deployment configuration
 - Support aggregated and disaggregated serving modes
-- Normalize GPU product labels to AI Configurator format
-- Provide sensible defaults when AI Configurator is unavailable
+- Normalize GPU product labels and map them to AISim system names
+- Provide sensible defaults when AISim is unavailable
 - Input validation to prevent command injection attacks
 - Automatic temp directory cleanup with try/finally pattern
 

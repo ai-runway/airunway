@@ -3,8 +3,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAIConfiguratorStatus, useAIConfiguratorAnalyze } from '@/hooks/useAIConfigurator'
-import type { AIConfiguratorResult, AIConfiguratorInput, DetailedClusterCapacity } from '@/lib/api'
+import { useAISimStatus, useAISimAnalyze } from '@/hooks/useAISim'
+import type { AISimResult, AISimInput, DetailedClusterCapacity } from '@/lib/api'
 import {
   Sparkles,
   Loader2,
@@ -19,24 +19,24 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-interface AIConfiguratorPanelProps {
+interface AISimPanelProps {
   modelId: string
   detailedCapacity?: DetailedClusterCapacity
-  onApplyConfig: (config: AIConfiguratorResult) => void
+  onApplyConfig: (config: AISimResult) => void
   onDiscard?: () => void
   className?: string
 }
 
-export function AIConfiguratorPanel({
+export function AISimPanel({
   modelId,
   detailedCapacity,
   onApplyConfig,
   onDiscard,
   className
-}: AIConfiguratorPanelProps) {
-  const { data: status } = useAIConfiguratorStatus()
-  const analyzeMutation = useAIConfiguratorAnalyze()
-  const [result, setResult] = useState<AIConfiguratorResult | null>(null)
+}: AISimPanelProps) {
+  const { data: status } = useAISimStatus()
+  const analyzeMutation = useAISimAnalyze()
+  const [result, setResult] = useState<AISimResult | null>(null)
   const [showDetails, setShowDetails] = useState(false)
   const [optimizeFor, setOptimizeFor] = useState<'throughput' | 'latency'>('throughput')
 
@@ -51,7 +51,7 @@ export function AIConfiguratorPanel({
     // Clear previous results when re-analyzing
     setResult(null)
 
-    const input: AIConfiguratorInput = {
+    const input: AISimInput = {
       modelId,
       gpuType: defaultGpuType,
       gpuCount: totalAvailableGpus || 1,
@@ -72,19 +72,19 @@ export function AIConfiguratorPanel({
     }
   }
 
-  // Don't render if running in-cluster (AI Configurator is local-only)
+  // Don't render if running in-cluster (AISim is local-only)
   if (status?.runningInCluster) {
     return null
   }
 
-  // Don't render if AI Configurator is not available
+  // Don't render if AISim is not available
   if (!status?.available) {
     return (
       <Card className={cn("border-dashed", className)}>
         <CardHeader className="pb-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-muted-foreground" />
-            <CardTitle className="text-base">AI Configurator</CardTitle>
+            <CardTitle className="text-base">AISim</CardTitle>
             <Badge variant="outline" className="text-xs">Unavailable</Badge>
           </div>
         </CardHeader>
@@ -92,9 +92,9 @@ export function AIConfiguratorPanel({
           <p className="text-sm text-muted-foreground">
             {status?.error || (
               <>
-                AI Configurator is not installed.{' '}
+                AISim is not installed.{' '}
                 <a
-                  href="https://github.com/ai-dynamo/aiconfigurator"
+                  href="https://github.com/ai-dynamo/aisim#install"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-primary hover:underline"
@@ -115,7 +115,7 @@ export function AIConfiguratorPanel({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
-            <CardTitle className="text-base">AI Configurator</CardTitle>
+            <CardTitle className="text-base">AISim</CardTitle>
             <Badge variant="secondary" className="text-xs">
               NVIDIA
             </Badge>
@@ -189,9 +189,9 @@ export function AIConfiguratorPanel({
               />
               <ConfigItem
                 icon={<Zap className="h-4 w-4" />}
-                label="Batch Size"
-                value={`${result.config.maxBatchSize}`}
-                tooltip="Maximum number of requests to batch together"
+                label="Batched Tokens"
+                value={result.config.maxBatchSize.toLocaleString()}
+                tooltip="Maximum number of tokens the engine processes in one step"
               />
               <ConfigItem
                 icon={<Cpu className="h-4 w-4" />}

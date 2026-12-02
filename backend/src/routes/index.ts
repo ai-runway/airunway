@@ -9,7 +9,7 @@ export { default as secrets } from './secrets';
 export { default as autoscaler } from './autoscaler';
 export { default as runtimes } from './runtimes';
 export { default as aikit } from './aikit';
-export { default as aiconfigurator } from './aiconfigurator';
+export { default as aisim } from './aisim';
 export { costsRoutes as costs } from './costs';
 export { default as gateway } from './gateway';
 export { default as vllmRecipes } from './vllmRecipes';

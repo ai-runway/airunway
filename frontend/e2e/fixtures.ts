@@ -208,8 +208,8 @@ export async function mockApiRoutes(page: Page) {
       return json(route, { success: true, breakdown: {} })
     }
 
-    // --- AI Configurator ---
-    if (path === '/api/aiconfigurator/status') {
+    // --- AISim ---
+    if (path === '/api/aisim/status') {
       return json(route, { available: false })
     }
 

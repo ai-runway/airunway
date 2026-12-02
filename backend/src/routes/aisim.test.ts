@@ -1,14 +1,14 @@
 import { describe, test, expect, afterEach } from 'bun:test';
 import app from '../hono-app';
-import { aiConfiguratorService } from '../services/aiconfigurator';
+import { aisimService } from '../services/aisim';
 import { mockServiceMethod } from '../test/helpers';
 import {
-  aiConfiguratorStatusAvailable,
-  aiConfiguratorStatusUnavailable,
-  aiConfiguratorSuccessResult,
+  aisimStatusAvailable,
+  aisimStatusUnavailable,
+  aisimSuccessResult,
 } from '../test/fixtures';
 
-describe('AI Configurator Routes', () => {
+describe('AISim Routes', () => {
   const restores: Array<() => void> = [];
 
   afterEach(() => {
@@ -16,13 +16,13 @@ describe('AI Configurator Routes', () => {
     restores.length = 0;
   });
 
-  describe('GET /api/aiconfigurator/status', () => {
+  describe('GET /api/aisim/status', () => {
     test('returns available status', async () => {
       restores.push(
-        mockServiceMethod(aiConfiguratorService, 'checkStatus', async () => aiConfiguratorStatusAvailable),
+        mockServiceMethod(aisimService, 'checkStatus', async () => aisimStatusAvailable),
       );
 
-      const res = await app.request('/api/aiconfigurator/status');
+      const res = await app.request('/api/aisim/status');
       expect(res.status).toBe(200);
 
       const data = await res.json();
@@ -32,10 +32,10 @@ describe('AI Configurator Routes', () => {
 
     test('returns unavailable status', async () => {
       restores.push(
-        mockServiceMethod(aiConfiguratorService, 'checkStatus', async () => aiConfiguratorStatusUnavailable),
+        mockServiceMethod(aisimService, 'checkStatus', async () => aisimStatusUnavailable),
       );
 
-      const res = await app.request('/api/aiconfigurator/status');
+      const res = await app.request('/api/aisim/status');
       expect(res.status).toBe(200);
 
       const data = await res.json();
@@ -44,9 +44,23 @@ describe('AI Configurator Routes', () => {
     });
   });
 
-  describe('POST /api/aiconfigurator/analyze', () => {
+  describe('the old /api/aiconfigurator path', () => {
+    test('still answers, so a client that has not switched keeps working', async () => {
+      restores.push(
+        mockServiceMethod(aisimService, 'checkStatus', async () => aisimStatusAvailable),
+      );
+
+      const oldPath = await app.request('/api/aiconfigurator/status');
+      const newPath = await app.request('/api/aisim/status');
+
+      expect(oldPath.status).toBe(200);
+      expect(await oldPath.json()).toEqual(await newPath.json());
+    });
+  });
+
+  describe('POST /api/aisim/analyze', () => {
     test('returns 400 for empty body', async () => {
-      const res = await app.request('/api/aiconfigurator/analyze', {
+      const res = await app.request('/api/aisim/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -59,7 +73,7 @@ describe('AI Configurator Routes', () => {
     });
 
     test('returns 400 when gpuType is missing', async () => {
-      const res = await app.request('/api/aiconfigurator/analyze', {
+      const res = await app.request('/api/aisim/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ modelId: 'meta-llama/Llama-3.1-8B-Instruct', gpuCount: 1 }),
@@ -71,7 +85,7 @@ describe('AI Configurator Routes', () => {
     });
 
     test('returns 400 when gpuType is empty string', async () => {
-      const res = await app.request('/api/aiconfigurator/analyze', {
+      const res = await app.request('/api/aisim/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -84,7 +98,7 @@ describe('AI Configurator Routes', () => {
     });
 
     test('returns 400 when gpuCount is negative', async () => {
-      const res = await app.request('/api/aiconfigurator/analyze', {
+      const res = await app.request('/api/aisim/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -97,7 +111,7 @@ describe('AI Configurator Routes', () => {
     });
 
     test('returns 400 when gpuCount is 0', async () => {
-      const res = await app.request('/api/aiconfigurator/analyze', {
+      const res = await app.request('/api/aisim/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -114,10 +128,10 @@ describe('AI Configurator Routes', () => {
 
     test('returns 200 with success result for valid body', async () => {
       restores.push(
-        mockServiceMethod(aiConfiguratorService, 'analyze', async () => aiConfiguratorSuccessResult),
+        mockServiceMethod(aisimService, 'analyze', async () => aisimSuccessResult),
       );
 
-      const res = await app.request('/api/aiconfigurator/analyze', {
+      const res = await app.request('/api/aisim/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -136,9 +150,9 @@ describe('AI Configurator Routes', () => {
     });
   });
 
-  describe('POST /api/aiconfigurator/normalize-gpu', () => {
+  describe('POST /api/aisim/normalize-gpu', () => {
     test('returns 400 for empty body', async () => {
-      const res = await app.request('/api/aiconfigurator/normalize-gpu', {
+      const res = await app.request('/api/aisim/normalize-gpu', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -151,7 +165,7 @@ describe('AI Configurator Routes', () => {
     });
 
     test('returns 200 with normalized GPU type', async () => {
-      const res = await app.request('/api/aiconfigurator/normalize-gpu', {
+      const res = await app.request('/api/aisim/normalize-gpu', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ gpuProduct: 'NVIDIA-A100-SXM4-80GB' }),
